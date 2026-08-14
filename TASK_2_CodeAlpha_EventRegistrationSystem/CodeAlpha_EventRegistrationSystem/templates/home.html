@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+
+{% block title %}EventHub – Discover & Register for Events{% endblock %}
+
+{% block content %}
+
+<!-- HERO -->
+<section class="hero">
+  <div class="container">
+    <h1>Discover &amp; Join Amazing Events</h1>
+    <p>Browse upcoming events, register in one click, and manage all your registrations in one place.</p>
+    <div class="hero-btns">
+      <a href="/events/" class="btn btn-white btn-lg">Browse Events</a>
+      <a href="/register/" class="btn btn-outline-white btn-lg" id="hero-register">Get Started Free</a>
+    </div>
+  </div>
+</section>
+
+<!-- FEATURES -->
+<section class="features">
+  <div class="container">
+    <h2 class="section-title">Everything you need</h2>
+    <p class="section-sub">A complete platform for organizers and attendees</p>
+
+    <div class="feature-grid">
+
+      <div class="feature-card">
+        <div class="feature-icon">🎯</div>
+        <h3>Organizer Dashboard</h3>
+        <p>Create and manage events with full control over capacity, dates, and descriptions. View exactly who has registered.</p>
+      </div>
+
+      <div class="feature-card">
+        <div class="feature-icon">🎫</div>
+        <h3>Easy Registration</h3>
+        <p>Attendees can find and register for events in seconds. Cancel any time, and re-register later if seats open up.</p>
+      </div>
+
+      <div class="feature-card">
+        <div class="feature-icon">🔐</div>
+        <h3>Role-Based Access</h3>
+        <p>Organizers and attendees have separate permissions. Only you can edit your own events.</p>
+      </div>
+
+      <div class="feature-card">
+        <div class="feature-icon">📊</div>
+        <h3>Capacity Management</h3>
+        <p>Set seat limits on any event. The system automatically blocks registrations once an event is full.</p>
+      </div>
+
+      <div class="feature-card">
+        <div class="feature-icon">🔍</div>
+        <h3>Search &amp; Filter</h3>
+        <p>Search events by title or location, and filter for only upcoming ones to find what's relevant.</p>
+      </div>
+
+      <div class="feature-card">
+        <div class="feature-icon">⚡</div>
+        <h3>Instant Feedback</h3>
+        <p>Know immediately if an event is full, if you're already registered, or if your registration was successful.</p>
+      </div>
+
+    </div>
+  </div>
+</section>
+
+<!-- CTA STRIP -->
+<section style="background: var(--primary-light); padding: 50px 0; text-align:center; border-top: 1px solid var(--border);">
+  <div class="container">
+    <h2 style="font-size:1.5rem; font-weight:800; margin-bottom:10px;">Ready to get started?</h2>
+    <p style="color:var(--text-mid); margin-bottom:24px;">Create a free account and start exploring events today.</p>
+    <a href="/register/" class="btn btn-primary btn-lg" id="cta-register">Create Free Account</a>
+  </div>
+</section>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+  // if already logged in, change CTA to go to events
+  if (getToken()) {
+    document.getElementById('hero-register').href = '/events/';
+    document.getElementById('hero-register').textContent = 'Go to Events →';
+    document.getElementById('cta-register').href = '/events/';
+    document.getElementById('cta-register').textContent = 'Browse Events →';
+  }
+</script>
+{% endblock %}

@@ -1,0 +1,206 @@
+{% extends "base.html" %}
+{% block title %}Event Detail – EventHub{% endblock %}
+
+{% block content %}
+<div class="page">
+  <div class="container" style="max-width:800px;">
+
+    <a href="/events/" style="display:inline-flex;align-items:center;gap:6px;font-size:0.88rem;color:var(--text-mid);margin-bottom:20px;font-weight:600;"
+       onmouseover="this.style.color='var(--primary)'" onmouseout="this.style.color='var(--text-mid)'">
+      ← Back to Events
+    </a>
+
+    <div id="detail-container">
+      <div class="spinner-wrap"><div class="spinner"></div></div>
+    </div>
+
+    <!-- Attendees section (organizer only) -->
+    <div id="attendees-section" style="display:none; margin-top:28px;">
+      <div class="card">
+        <div class="card-body">
+          <h3 style="font-size:1rem;font-weight:700;margin-bottom:16px;">👥 Registered Attendees</h3>
+          <div id="attendees-list">
+            <div class="spinner-wrap"><div class="spinner"></div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  // extract event id from URL: /events/5/  →  5
+  const pathParts = window.location.pathname.split('/').filter(Boolean);
+  const eventId   = pathParts[1]; // ['events', '5']
+
+  let currentEvent   = null;
+  let myRegistration = null;
+
+  async function loadDetail() {
+    const container = document.getElementById('detail-container');
+
+    // fetch event + (if logged in) user's own registrations in parallel
+    const [evRes, regRes] = await Promise.all([
+      apiFetch(`/api/events/${eventId}/`),
+      getToken() ? apiFetch('/api/registrations/') : Promise.resolve({ ok: false, data: {} })
+    ]);
+
+    if (!evRes.ok) {
+      container.innerHTML = '<div class="empty-state"><div class="icon">❌</div><h3>Event not found</h3><p>It may have been deleted.</p></div>';
+      return;
+    }
+
+    currentEvent = evRes.data;
+
+    // find if user already registered
+    if (regRes.ok) {
+      const allRegs = regRes.data.results || regRes.data;
+      myRegistration = allRegs.find(r => r.event === currentEvent.id) || null;
+    }
+
+    container.innerHTML = renderDetail(currentEvent);
+
+    // show attendees section for the organizer of THIS event
+    const user = getUser();
+    if (user && currentEvent.organizer === user.id) {
+      document.getElementById('attendees-section').style.display = '';
+      loadAttendees();
+    }
+  }
+
+  function renderDetail(ev) {
+    const isOrganizer = getUser()?.id === ev.organizer;
+    const isLoggedIn  = !!getToken();
+    const full        = ev.is_full;
+    const unlim       = ev.capacity === 0;
+    const regStatus   = myRegistration?.status;
+
+    let actionHtml = '';
+
+    if (!isLoggedIn) {
+      actionHtml = `<a href="/login/" class="btn btn-primary">Login to Register</a>`;
+    } else if (isOrganizer) {
+      actionHtml = `
+        <a href="/events/edit/${ev.id}/" class="btn btn-outline">✏️ Edit Event</a>
+        <button class="btn btn-danger" onclick="deleteEvent()">🗑️ Delete Event</button>`;
+    } else if (regStatus === 'confirmed') {
+      actionHtml = `
+        <span class="badge badge-green" style="padding:10px 18px;font-size:0.88rem;">✅ You're registered!</span>
+        <button class="btn btn-ghost" onclick="cancelReg()">Cancel Registration</button>`;
+    } else if (full) {
+      actionHtml = `<button class="btn btn-primary" disabled>Event Full</button>`;
+    } else {
+      const label = regStatus === 'cancelled' ? '🔄 Re-register' : '🎫 Register for Event';
+      actionHtml  = `<button class="btn btn-primary btn-lg" onclick="registerForEvent()">${label}</button>`;
+    }
+
+    const seatsHtml = unlim
+      ? `<span class="badge badge-indigo">Unlimited</span>`
+      : full
+        ? `<span class="badge badge-red">Full (${ev.capacity} max)</span>`
+        : `<span class="badge badge-green">${ev.seats_left} of ${ev.capacity} seats left</span>`;
+
+    return `
+      <div class="detail-card">
+        <div class="detail-header">
+          <h1>${escHtml(ev.title)}</h1>
+          <p>Organised by <strong>${escHtml(ev.organizer_name)}</strong></p>
+        </div>
+        <div class="detail-body">
+          <div class="detail-info-grid">
+            <div class="info-item">
+              <label>📍 Location</label>
+              <span>${escHtml(ev.location)}</span>
+            </div>
+            <div class="info-item">
+              <label>🕐 Starts</label>
+              <span>${fmtDate(ev.start_time)}</span>
+            </div>
+            <div class="info-item">
+              <label>🕔 Ends</label>
+              <span>${fmtDate(ev.end_time)}</span>
+            </div>
+            <div class="info-item">
+              <label>🎟️ Availability</label>
+              <span>${seatsHtml}</span>
+            </div>
+          </div>
+
+          ${ev.description ? `
+          <div class="detail-desc">
+            <h3>About this event</h3>
+            <p>${escHtml(ev.description)}</p>
+          </div>` : ''}
+
+          <div class="detail-actions">
+            ${actionHtml}
+          </div>
+        </div>
+      </div>`;
+  }
+
+  async function registerForEvent() {
+    const { ok, data } = await apiFetch(`/api/events/${eventId}/register/`, { method: 'POST' });
+    if (ok) {
+      showToast('🎉 Successfully registered!', 'success');
+      loadDetail();
+    } else {
+      showToast(data.detail || 'Registration failed.', 'error');
+    }
+  }
+
+  async function cancelReg() {
+    if (!myRegistration) return;
+    if (!confirm('Cancel your registration for this event?')) return;
+    const { ok, data } = await apiFetch(`/api/registrations/${myRegistration.id}/cancel/`, { method: 'POST' });
+    if (ok) {
+      showToast('Registration cancelled.', 'info');
+      loadDetail();
+    } else {
+      showToast(data.detail || 'Could not cancel.', 'error');
+    }
+  }
+
+  async function deleteEvent() {
+    if (!confirm('Permanently delete this event? This cannot be undone.')) return;
+    const { ok, data } = await apiFetch(`/api/events/${eventId}/`, { method: 'DELETE' });
+    if (ok) {
+      showToast('Event deleted.', 'info');
+      setTimeout(() => window.location.href = '/events/', 1000);
+    } else {
+      showToast('Could not delete event.', 'error');
+    }
+  }
+
+  async function loadAttendees() {
+    const listEl = document.getElementById('attendees-list');
+    const { ok, data } = await apiFetch(`/api/events/${eventId}/attendees/`);
+    if (!ok || !data.length) {
+      listEl.innerHTML = '<p style="color:var(--text-mid);font-size:0.9rem;">No confirmed registrations yet.</p>';
+      return;
+    }
+    listEl.innerHTML = `
+      <div class="attendees-list">
+        ${data.map(r => `
+          <div class="attendee-item">
+            <div class="attendee-avatar">${r.attendee_username[0].toUpperCase()}</div>
+            <div class="attendee-info">
+              <div class="name">${escHtml(r.attendee_username)}</div>
+              <div class="date">Registered on ${fmtDate(r.registered_at)}</div>
+            </div>
+            <span class="badge badge-green">Confirmed</span>
+          </div>`).join('')}
+      </div>
+      <p style="font-size:0.82rem;color:var(--text-mid);margin-top:14px;">${data.length} confirmed registrant${data.length !== 1 ? 's' : ''}</p>`;
+  }
+
+  function escHtml(s) {
+    return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+
+  loadDetail();
+</script>
+{% endblock %}

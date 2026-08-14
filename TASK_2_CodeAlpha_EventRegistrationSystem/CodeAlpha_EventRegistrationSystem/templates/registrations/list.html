@@ -1,0 +1,139 @@
+{% extends "base.html" %}
+{% block title %}My Registrations – EventHub{% endblock %}
+
+{% block content %}
+<div class="page">
+  <div class="container">
+
+    <div class="page-header">
+      <h1>🎫 My Registrations</h1>
+      <a href="/events/" class="btn btn-outline">Browse Events</a>
+    </div>
+
+    <div id="regs-container">
+      <div class="spinner-wrap"><div class="spinner"></div></div>
+    </div>
+
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  requireAuth();
+
+  async function loadRegistrations() {
+    const container = document.getElementById('regs-container');
+
+    const { ok, data } = await apiFetch('/api/registrations/');
+
+    if (!ok) {
+      container.innerHTML = '<div class="alert alert-error">Failed to load registrations.</div>';
+      return;
+    }
+
+    const regs = data.results || data;
+
+    if (!regs.length) {
+      container.innerHTML = `
+        <div class="empty-state">
+          <div class="icon">🎫</div>
+          <h3>No registrations yet</h3>
+          <p>You haven't registered for any events. Browse events to get started!</p>
+          <a href="/events/" class="btn btn-primary">Browse Events</a>
+        </div>`;
+      return;
+    }
+
+    // split into confirmed and cancelled
+    const confirmed  = regs.filter(r => r.status === 'confirmed');
+    const cancelled  = regs.filter(r => r.status === 'cancelled');
+
+    let html = '';
+
+    if (confirmed.length) {
+      html += `
+        <div style="margin-bottom:36px;">
+          <h2 style="font-size:1.1rem;font-weight:700;margin-bottom:14px;color:var(--success);">✅ Active Registrations (${confirmed.length})</h2>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Event</th>
+                  <th>Registered On</th>
+                  <th>Status</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${confirmed.map((r, i) => `
+                  <tr>
+                    <td style="color:var(--text-light);">${i + 1}</td>
+                    <td><a href="/events/${r.event}/">${escHtml(r.event_title)}</a></td>
+                    <td style="color:var(--text-mid);">${fmtDate(r.registered_at)}</td>
+                    <td><span class="badge badge-green">Confirmed</span></td>
+                    <td>
+                      <button class="btn btn-danger btn-sm" onclick="cancelReg(${r.id})">Cancel</button>
+                    </td>
+                  </tr>`).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>`;
+    }
+
+    if (cancelled.length) {
+      html += `
+        <div>
+          <h2 style="font-size:1.1rem;font-weight:700;margin-bottom:14px;color:var(--text-mid);">❌ Cancelled Registrations (${cancelled.length})</h2>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Event</th>
+                  <th>Registered On</th>
+                  <th>Status</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${cancelled.map((r, i) => `
+                  <tr style="opacity:0.7;">
+                    <td style="color:var(--text-light);">${i + 1}</td>
+                    <td><a href="/events/${r.event}/">${escHtml(r.event_title)}</a></td>
+                    <td style="color:var(--text-mid);">${fmtDate(r.registered_at)}</td>
+                    <td><span class="badge badge-red">Cancelled</span></td>
+                    <td>
+                      <a href="/events/${r.event}/" class="btn btn-outline btn-sm">Re-register</a>
+                    </td>
+                  </tr>`).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>`;
+    }
+
+    container.innerHTML = html;
+  }
+
+  async function cancelReg(regId) {
+    if (!confirm('Cancel this registration?')) return;
+
+    const { ok, data } = await apiFetch(`/api/registrations/${regId}/cancel/`, { method: 'POST' });
+    if (ok) {
+      showToast('Registration cancelled.', 'info');
+      loadRegistrations();
+    } else {
+      showToast(data.detail || 'Could not cancel.', 'error');
+    }
+  }
+
+  function escHtml(s) {
+    return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+
+  loadRegistrations();
+</script>
+{% endblock %}

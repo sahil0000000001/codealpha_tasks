@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+{% block title %}Register – EventHub{% endblock %}
+
+{% block content %}
+<div class="auth-page">
+  <div class="auth-card" style="max-width:480px;">
+
+    <h2>Create your account</h2>
+    <p class="sub">Join as an organizer to create events, or as an attendee to register for them</p>
+
+    <div id="error-msg" class="alert alert-error" style="display:none;"></div>
+    {% csrf_token %}
+    <div class="form-row">
+      <div class="form-group">
+        <label for="username">Username *</label>
+        <input type="text" id="username" placeholder="e.g. sahil_dev" />
+      </div>
+      <div class="form-group">
+        <label for="email">Email</label>
+        <input type="email" id="email" placeholder="you@email.com" />
+      </div>
+    </div>
+
+    <div class="form-group">
+      <label for="password">Password *</label>
+      <input type="password" id="password" placeholder="Min 6 characters" />
+    </div>
+
+    <div class="form-row">
+      <div class="form-group">
+        <label for="role">I am an... *</label>
+        <select id="role">
+          <option value="attendee">Attendee</option>
+          <option value="organizer">Organizer</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label for="phone">Phone (optional)</label>
+        <input type="text" id="phone" placeholder="+91 98765 43210" />
+      </div>
+    </div>
+
+    <!-- role explanation -->
+    <div id="role-note" class="alert alert-info" style="font-size:0.82rem; padding:10px 14px;">
+      <strong>Attendee:</strong> browse and register for events.
+    </div>
+
+    <div class="form-footer">
+      <button class="btn btn-primary" id="reg-btn" onclick="doRegister()">Create Account</button>
+    </div>
+
+    <p class="form-switch">
+      Already have an account? <a href="/login/">Log in</a>
+    </p>
+
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  if (getToken()) window.location.href = '/events/';
+
+  document.getElementById('role').addEventListener('change', function() {
+    const note = document.getElementById('role-note');
+    if (this.value === 'organizer') {
+      note.innerHTML = '<strong>Organizer:</strong> create and manage your own events, view attendee lists.';
+    } else {
+      note.innerHTML = '<strong>Attendee:</strong> browse and register for events.';
+    }
+  });
+
+  async function doRegister() {
+    const username = document.getElementById('username').value.trim();
+    const email    = document.getElementById('email').value.trim();
+    const password = document.getElementById('password').value;
+    const role     = document.getElementById('role').value;
+    const phone    = document.getElementById('phone').value.trim();
+    const errEl    = document.getElementById('error-msg');
+    const btn      = document.getElementById('reg-btn');
+
+    errEl.style.display = 'none';
+
+    if (!username || !password) {
+      errEl.textContent = 'Username and password are required.';
+      errEl.style.display = '';
+      return;
+    }
+    if (password.length < 6) {
+      errEl.textContent = 'Password must be at least 6 characters.';
+      errEl.style.display = '';
+      return;
+    }
+
+    btn.textContent = 'Creating account…';
+    btn.disabled = true;
+
+    const { ok, data } = await apiFetch('/api/auth/register/', {
+      method: 'POST',
+      body: JSON.stringify({ username, email, password, role, phone })
+    });
+
+    if (ok) {
+      saveAuth(data.token, data.user);
+      showToast('Account created! Welcome to EventHub 🎉', 'success');
+      setTimeout(() => window.location.href = '/events/', 700);
+    } else {
+      const msg = data.username?.[0] || data.password?.[0] || data.detail || 'Registration failed. Please try again.';
+      errEl.textContent = msg;
+      errEl.style.display = '';
+      btn.textContent = 'Create Account';
+      btn.disabled = false;
+    }
+  }
+</script>
+{% endblock %}

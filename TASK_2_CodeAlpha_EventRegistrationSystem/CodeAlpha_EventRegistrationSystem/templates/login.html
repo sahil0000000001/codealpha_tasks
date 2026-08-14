@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block title %}Login – EventHub{% endblock %}
+
+{% block content %}
+<div class="auth-page">
+  <div class="auth-card">
+
+    <h2>Welcome back 👋</h2>
+    <p class="sub">Log in to manage your events and registrations</p>
+
+    <div id="error-msg" class="alert alert-error" style="display:none;"></div>
+    {% csrf_token %}
+    <div class="form-group">
+      <label for="username">Username</label>
+      <input type="text" id="username" placeholder="Enter your username" />
+    </div>
+
+    <div class="form-group">
+      <label for="password">Password</label>
+      <input type="password" id="password" placeholder="Enter your password" />
+    </div>
+
+    <div class="form-footer">
+      <button class="btn btn-primary" id="login-btn" onclick="doLogin()">Login</button>
+    </div>
+
+    <p class="form-switch">
+      Don't have an account? <a href="/register/">Register here</a>
+    </p>
+
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  // already logged in → go to events
+  if (getToken()) window.location.href = '/events/';
+
+  // allow pressing Enter to submit
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Enter') doLogin();
+  });
+
+  async function doLogin() {
+    const username = document.getElementById('username').value.trim();
+    const password = document.getElementById('password').value;
+    const errEl    = document.getElementById('error-msg');
+    const btn      = document.getElementById('login-btn');
+
+    if (!username || !password) {
+      errEl.textContent = 'Please enter both username and password.';
+      errEl.style.display = '';
+      return;
+    }
+
+    btn.textContent = 'Logging in…';
+    btn.disabled = true;
+    errEl.style.display = 'none';
+
+    const { ok, data } = await apiFetch('/api/auth/login/', {
+      method: 'POST',
+      body: JSON.stringify({ username, password })
+    });
+
+    if (ok) {
+      // /api/auth/login/ returns {"token": "..."}
+      // but we also need user info, so fetch /api/auth/me/
+      localStorage.setItem('eh_token', data.token);
+      const me = await apiFetch('/api/auth/me/');
+      saveAuth(data.token, me.data);
+      showToast('Logged in successfully!', 'success');
+      setTimeout(() => window.location.href = '/events/', 600);
+    } else {
+      errEl.textContent = data.non_field_errors?.[0] || 'Invalid username or password.';
+      errEl.style.display = '';
+      btn.textContent = 'Login';
+      btn.disabled = false;
+    }
+  }
+</script>
+{% endblock %}

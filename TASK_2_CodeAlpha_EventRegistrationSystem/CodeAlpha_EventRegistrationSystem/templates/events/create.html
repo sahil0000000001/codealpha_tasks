@@ -1,0 +1,126 @@
+{% extends "base.html" %}
+{% block title %}Create Event – EventHub{% endblock %}
+
+{% block content %}
+<div class="page">
+  <div class="container" style="max-width:680px;">
+
+    <a href="/events/" style="display:inline-flex;align-items:center;gap:6px;font-size:0.88rem;color:var(--text-mid);margin-bottom:24px;font-weight:600;"
+       onmouseover="this.style.color='var(--primary)'" onmouseout="this.style.color='var(--text-mid)'">
+      ← Back to Events
+    </a>
+
+    <div class="card">
+      <div class="card-body">
+        <h2 style="font-size:1.4rem;font-weight:800;margin-bottom:6px;">➕ Create New Event</h2>
+        <p style="color:var(--text-mid);font-size:0.9rem;margin-bottom:28px;">Fill in the details below. All fields marked * are required.</p>
+
+        <div id="error-msg" class="alert alert-error" style="display:none;"></div>
+        <div id="success-msg" class="alert alert-success" style="display:none;"></div>
+        {% csrf_token %}
+        <div class="form-group">
+          <label for="title">Event Title *</label>
+          <input type="text" id="title" placeholder="e.g. Python Workshop 2026" />
+        </div>
+
+        <div class="form-group">
+          <label for="description">Description</label>
+          <textarea id="description" placeholder="What's this event about? Topics covered, who should attend, etc."></textarea>
+        </div>
+
+        <div class="form-group">
+          <label for="location">Location *</label>
+          <input type="text" id="location" placeholder="e.g. Ahmedabad, Gujarat or Online (Zoom)" />
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label for="start_time">Start Date & Time *</label>
+            <input type="datetime-local" id="start_time" />
+          </div>
+          <div class="form-group">
+            <label for="end_time">End Date & Time *</label>
+            <input type="datetime-local" id="end_time" />
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="capacity">Capacity (seats) *</label>
+          <input type="number" id="capacity" placeholder="Enter 0 for unlimited" min="0" value="0" />
+          <small style="font-size:0.78rem;color:var(--text-light);margin-top:4px;display:block;">Set to 0 for unlimited seats.</small>
+        </div>
+
+        <div class="form-footer">
+          <button class="btn btn-primary" id="create-btn" onclick="publishEvent()">🚀 Publish Event</button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  // only organizers can access this page
+  if (!requireAuth()) {} else if (!requireOrganizer()) {}
+
+  async function publishEvent() {
+    const errEl  = document.getElementById('error-msg');
+    const okEl   = document.getElementById('success-msg');
+    const btn    = document.getElementById('create-btn');
+
+    errEl.style.display = 'none';
+    okEl.style.display  = 'none';
+
+    const title      = document.getElementById('title').value.trim();
+    const desc       = document.getElementById('description').value.trim();
+    const location   = document.getElementById('location').value.trim();
+    const start_time = document.getElementById('start_time').value;
+    const end_time   = document.getElementById('end_time').value;
+    const capacity   = parseInt(document.getElementById('capacity').value) || 0;
+
+    if (!title) {
+      errEl.textContent = 'Event title is required.';
+      errEl.style.display = '';
+      return;
+    }
+    if (!location) {
+      errEl.textContent = 'Location is required.';
+      errEl.style.display = '';
+      return;
+    }
+    if (!start_time || !end_time) {
+      errEl.textContent = 'Start and end time are required.';
+      errEl.style.display = '';
+      return;
+    }
+    if (new Date(end_time) <= new Date(start_time)) {
+      errEl.textContent = 'End time must be after start time.';
+      errEl.style.display = '';
+      return;
+    }
+
+    btn.textContent = 'Publishing…';
+    btn.disabled = true;
+
+    const { ok, data } = await apiFetch('/api/events/', {
+      method: 'POST',
+      body: JSON.stringify({ title, description: desc, location, start_time, end_time, capacity })
+    });
+
+    if (ok) {
+      okEl.textContent = `Event "${data.title}" created successfully!`;
+      okEl.style.display = '';
+      showToast('Event published! 🎉', 'success');
+      setTimeout(() => window.location.href = `/events/${data.id}/`, 1200);
+    } else {
+      const msg = data.title?.[0] || data.end_time?.[0] || data.non_field_errors?.[0] || data.detail || 'Failed to create event.';
+      errEl.textContent = msg;
+      errEl.style.display = '';
+      btn.textContent = '🚀 Publish Event';
+      btn.disabled = false;
+    }
+  }
+</script>
+{% endblock %}

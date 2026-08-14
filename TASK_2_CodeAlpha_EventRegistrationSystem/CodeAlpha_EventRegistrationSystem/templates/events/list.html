@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+{% block title %}All Events – EventHub{% endblock %}
+
+{% block content %}
+<div class="page">
+  <div class="container">
+
+    <div class="page-header">
+      <h1>📅 Upcoming Events</h1>
+      <div style="display:flex; gap:10px; flex-wrap:wrap;">
+        <label style="display:flex; align-items:center; gap:8px; font-size:0.88rem; font-weight:600; cursor:pointer;">
+          <input type="checkbox" id="upcoming-only" onchange="loadEvents()" />
+          Upcoming only
+        </label>
+        <a href="/events/create/" id="create-btn" class="btn btn-primary" style="display:none;">➕ Create Event</a>
+      </div>
+    </div>
+
+    <div class="search-bar">
+      <input type="text" id="search-input" placeholder="🔍 Search by title or location…" oninput="debounceSearch()" />
+      <button class="btn btn-ghost" onclick="clearSearch()">Clear</button>
+    </div>
+
+    <div id="events-container">
+      <div class="spinner-wrap"><div class="spinner"></div></div>
+    </div>
+
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  // show Create Event button for organizers
+  const user = getUser();
+  if (user?.profile?.role === 'organizer') {
+    document.getElementById('create-btn').style.display = '';
+  }
+
+  let searchTimer = null;
+
+  function debounceSearch() {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(loadEvents, 350);
+  }
+
+  function clearSearch() {
+    document.getElementById('search-input').value = '';
+    loadEvents();
+  }
+
+  async function loadEvents() {
+    const container = document.getElementById('events-container');
+    container.innerHTML = '<div class="spinner-wrap"><div class="spinner"></div></div>';
+
+    const search   = document.getElementById('search-input').value.trim();
+    const upcoming = document.getElementById('upcoming-only').checked;
+
+    let url = '/api/events/?ordering=start_time';
+    if (search)   url += `&search=${encodeURIComponent(search)}`;
+    if (upcoming) url += '&upcoming=true';
+
+    const { ok, data } = await apiFetch(url);
+
+    if (!ok) {
+      container.innerHTML = '<div class="empty-state"><div class="icon">⚠️</div><h3>Error loading events</h3><p>Please try again later.</p></div>';
+      return;
+    }
+
+    const events = data.results || data;
+
+    if (!events.length) {
+      container.innerHTML = `
+        <div class="empty-state">
+          <div class="icon">🗓️</div>
+          <h3>No events found</h3>
+          <p>${search ? 'Try a different search term.' : 'Check back soon or create an event if you are an organizer.'}</p>
+        </div>`;
+      return;
+    }
+
+    container.innerHTML = `<div class="events-grid">${events.map(renderCard).join('')}</div>`;
+  }
+
+  function renderCard(ev) {
+    const full     = ev.is_full;
+    const unlim    = ev.capacity === 0;
+    const seatsTag = full
+      ? `<span class="badge badge-red">Full</span>`
+      : unlim
+        ? `<span class="badge badge-indigo">Unlimited</span>`
+        : `<span class="badge badge-green">${ev.seats_left} seats left</span>`;
+
+    return `
+      <a class="event-card" href="/events/${ev.id}/">
+        <div class="event-card-title">${escHtml(ev.title)}</div>
+        <div class="event-meta">
+          <span>📍 ${escHtml(ev.location)}</span>
+          <span>🕐 ${fmtDate(ev.start_time)}</span>
+          <span>👤 Organizer: ${escHtml(ev.organizer_name)}</span>
+        </div>
+        <div class="event-card-footer">
+          ${seatsTag}
+          <span style="font-size:0.82rem; color:var(--text-light);">View details →</span>
+        </div>
+      </a>`;
+  }
+
+  function escHtml(s) {
+    return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+
+  loadEvents();
+</script>
+{% endblock %}
